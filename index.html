@@ -45,7 +45,6 @@
 <div class="phone-container">
     <h1>❄️ AC SHARE</h1>
 
-    <!-- SLOTS -->
     <div id="slot1" class="slot">
         <div class="slot-header"><span>SLOT 1</span><span id="badge1" class="status-badge badge-vacant">VACANT</span></div>
         <div id="info1">Available for use.</div>
@@ -56,14 +55,13 @@
         <div id="info2">Available for use.</div>
     </div>
 
-    <!-- CONTROLS -->
     <div class="control-panel">
         <div class="panel-title">1. WHO ARE YOU?</div>
         <div class="char-grid">
-            <button class="char-btn" onclick="selectChar('Ilke')">Ilke</button>
-            <button class="char-btn" onclick="selectChar('Gizem')">Gizem</button>
-            <button class="char-btn" onclick="selectChar('Asmin')">Asmin</button>
-            <button class="char-btn" onclick="selectChar('Kitchen')">Kitchen 🍳</button>
+            <button id="btn-Ilke" class="char-btn" onclick="selectChar('Ilke')">Ilke</button>
+            <button id="btn-Gizem" class="char-btn" onclick="selectChar('Gizem')">Gizem</button>
+            <button id="btn-Asmin" class="char-btn" onclick="selectChar('Asmin')">Asmin</button>
+            <button id="btn-Kitchen" class="char-btn" onclick="selectChar('Kitchen')">Kitchen 🍳</button>
         </div>
         
         <div class="duration-section">
@@ -83,25 +81,9 @@
     </div>
 </div>
 
-<!-- FIREBASE CLOUD REAL-TIME DATABASE PLUGINS -->
-<script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-database-compat.js"></script>
-
 <script>
-    // Firebase Yapılandırman Entegre Edildi
-    const firebaseConfig = {
-        apiKey: "AIzaSyD7KGo77VQbhe-HkWGy7uBCRCqqQXeDnaU",
-        authDomain: "ac-share-a320b.firebaseapp.com",
-        databaseURL: "https://ac-share-a320b-default-rtdb.firebaseio.com",
-        projectId: "ac-share-a320b",
-        storageBucket: "ac-share-a320b.firebasestorage.app",
-        messagingSenderId: "319706315136",
-        appId: "1:319706315136:web:4ea111a6e1f2c49a24e965"
-    };
-    
-    // Veritabanını Başlat
-    firebase.initializeApp(firebaseConfig);
-    const db = firebase.database();
+    // Güvenli REST API Bağlantısı
+    const dbUrl = "https://ac-share-a320b-default-rtdb.firebaseio.com/ac_slots.json";
 
     let selectedCharacter = null;
     let durationMode = '1h';
@@ -110,50 +92,50 @@
         { id: 2, user: null, endTime: null }
     ];
 
-    // Veritabanındaki değişiklikleri canlı dinle
-    db.ref('ac_slots').on('value', (snapshot) => {
-        const data = snapshot.val();
-        if (data) {
-            currentSlotsState = data;
-            updateUI(currentSlotsState);
-        } else {
-            db.ref('ac_slots').set(currentSlotsState);
+    // Veritabanından veriyi çek
+    async function loadData() {
+        try {
+            const response = await fetch(dbUrl);
+            const data = await response.json();
+            if (data && Array.isArray(data)) {
+                currentSlotsState = data;
+            } else {
+                await fetch(dbUrl, { method: 'PUT', body: JSON.stringify(currentSlotsState) });
+            }
+        } catch (error) {
+            console.log("Veri çekme hatası:", error);
         }
-    });
+        updateUI();
+    }
 
     function selectChar(char) {
         selectedCharacter = char;
         document.querySelectorAll('.char-btn').forEach(btn => {
-            if(btn.textContent.includes(char)) btn.classList.add('selected');
-            else btn.classList.remove('selected');
+            if(btn.id === `btn-${char}`) {
+                btn.classList.add('selected');
+            } else {
+                btn.classList.remove('selected');
+            }
         });
-        checkButtonStatus(currentSlotsState);
+        
+        const freeSlot = currentSlotsState.find(s => s.user === null);
+        document.getElementById('actionBtn').disabled = !(selectedCharacter && freeSlot);
     }
 
     function setDurationMode(mode) {
         durationMode = mode;
-        const toggle1h = document.getElementById('toggle1h');
-        const toggleCustom = document.getElementById('toggleCustom');
-        const customContainer = document.getElementById('customContainer');
-        
         if (mode === '1h') {
-            toggle1h.classList.add('active');
-            toggleCustom.classList.remove('active');
-            customContainer.classList.remove('show');
+            document.getElementById('toggle1h').classList.add('active');
+            document.getElementById('toggleCustom').classList.remove('active');
+            document.getElementById('customContainer').classList.remove('show');
         } else {
-            toggle1h.classList.remove('active');
-            toggleCustom.classList.add('active');
-            customContainer.classList.add('show');
+            document.getElementById('toggle1h').classList.remove('active');
+            document.getElementById('toggleCustom').classList.add('active');
+            document.getElementById('customContainer').classList.add('show');
         }
     }
 
-    function checkButtonStatus(slots) {
-        const actionBtn = document.getElementById('actionBtn');
-        const freeSlot = slots.find(s => s.user === null);
-        actionBtn.disabled = !(selectedCharacter && freeSlot);
-    }
-
-    function startSession() {
+    async function startSession() {
         const freeSlot = currentSlotsState.find(s => s.user === null);
         if (!freeSlot || !selectedCharacter) return;
 
@@ -167,22 +149,29 @@
         currentSlotsState[slotIndex].user = selectedCharacter;
         currentSlotsState[slotIndex].endTime = Date.now() + (minutes * 60 * 1000);
 
+        const savedChar = selectedCharacter;
         selectedCharacter = null; 
         
-        // Veriyi buluta gönder
-        db.ref('ac_slots').set(currentSlotsState);
+        // Veritabanını güncelle
+        try {
+            await fetch(dbUrl, { method: 'PUT', body: JSON.stringify(currentSlotsState) });
+        } catch (e) {
+            console.log("Kayıt hatası:", e);
+        }
+        loadData();
     }
 
-    function updateUI(slots) {
-        const activeUsers = slots.map(s => s.user);
+    function updateUI() {
+        const activeUsers = currentSlotsState.map(s => s.user);
         
         document.querySelectorAll('.char-btn').forEach(btn => {
-            const isUserActive = activeUsers.some(user => user && btn.textContent.includes(user));
+            const charName = btn.id.replace('btn-', '');
+            const isUserActive = activeUsers.includes(charName);
+            btn.disabled = isUserActive;
             if (!selectedCharacter) btn.classList.remove('selected');
-            btn.disabled = isUserActive; 
         });
 
-        slots.forEach(slot => {
+        currentSlotsState.forEach(async (slot, index) => {
             const slotEl = document.getElementById(`slot${slot.id}`);
             const badgeEl = document.getElementById(`badge${slot.id}`);
             const infoEl = document.getElementById(`info${slot.id}`);
@@ -191,8 +180,8 @@
                 const remainingMs = slot.endTime - Date.now();
                 
                 if (remainingMs <= 0) {
-                    // Süre bitince o slotu veritabanında temizle
-                    db.ref(`ac_slots/${slot.id - 1}`).set({ id: slot.id, user: null, endTime: null });
+                    currentSlotsState[index] = { id: slot.id, user: null, endTime: null };
+                    await fetch(dbUrl, { method: 'PUT', body: JSON.stringify(currentSlotsState) });
                 } else {
                     slotEl.classList.add('active');
                     badgeEl.textContent = "ACTIVE";
@@ -212,10 +201,13 @@
             }
         });
 
-        checkButtonStatus(slots);
+        const freeSlot = currentSlotsState.find(s => s.user === null);
+        document.getElementById('actionBtn').disabled = !(selectedCharacter && freeSlot);
     }
 
-    setInterval(() => updateUI(currentSlotsState), 5000);
+    // İlk açılışta ve her 4 saniyede bir verileri yenile
+    loadData();
+    setInterval(loadData, 4000);
 </script>
 
 </body>
