@@ -81,5 +81,144 @@
 </div>
 
 <script>
-    // Firebase Güvenli REST Bağlantısı
-    const dbUrl = "https://ac
+    const dbUrl = "https://ac-share-a320b-default-rtdb.firebaseio.com/ac_slots.json";
+    const putHeaders = { 'Content-Type': 'application/json' };
+
+    let selectedCharacter = null;
+    let durationMode = '1h';
+    let currentSlotsState = [
+        { id: 1, user: null, endTime: null },
+        { id: 2, user: null, endTime: null }
+    ];
+
+    // Firebase bazen array'i { "0": {...}, "1": {...} } object olarak döndürür — ikisini de işle
+    function parseFirebaseData(data) {
+        if (!data) return null;
+        if (Array.isArray(data)) return data;
+        if (typeof data === 'object') return Object.values(data);
+        return null;
+    }
+
+    async function saveSlots(slots) {
+        await fetch(dbUrl, {
+            method: 'PUT',
+            headers: putHeaders,
+            body: JSON.stringify(slots)
+        });
+    }
+
+    async function loadData() {
+        try {
+            const response = await fetch(dbUrl);
+            const raw = await response.json();
+            const parsed = parseFirebaseData(raw);
+
+            if (parsed && parsed.length === 2) {
+                currentSlotsState = parsed;
+            } else {
+                await saveSlots(currentSlotsState);
+            }
+        } catch (error) {
+            console.log("Veri çekme hatası:", error);
+        }
+        updateUI();
+    }
+
+    function selectChar(char) {
+        selectedCharacter = char;
+        document.querySelectorAll('.char-btn').forEach(btn => {
+            btn.classList.toggle('selected', btn.id === `btn-${char}`);
+        });
+        refreshActionBtn();
+    }
+
+    function refreshActionBtn() {
+        const actionBtn = document.getElementById('actionBtn');
+        const freeSlot = currentSlotsState.find(s => s.user === null);
+        const canStart = !!freeSlot && !!selectedCharacter;
+        actionBtn.disabled = !canStart;
+        actionBtn.style.background = canStart ? "#48bb78" : "#cbd5e0";
+    }
+
+    function setDurationMode(mode) {
+        durationMode = mode;
+        document.getElementById('toggle1h').classList.toggle('active', mode === '1h');
+        document.getElementById('toggleCustom').classList.toggle('active', mode === 'custom');
+        document.getElementById('customContainer').classList.toggle('show', mode === 'custom');
+    }
+
+    async function startSession() {
+        const freeSlot = currentSlotsState.find(s => s.user === null);
+        if (!freeSlot || !selectedCharacter) return;
+
+        let minutes = 60;
+        if (durationMode === 'custom') {
+            const inputVal = parseInt(document.getElementById('customMinutes').value);
+            minutes = isNaN(inputVal) || inputVal <= 0 ? 30 : inputVal;
+        }
+
+        const slotIndex = currentSlotsState.findIndex(s => s.id === freeSlot.id);
+        currentSlotsState[slotIndex].user = selectedCharacter;
+        currentSlotsState[slotIndex].endTime = Date.now() + (minutes * 60 * 1000);
+
+        selectedCharacter = null;
+        refreshActionBtn();
+
+        try {
+            await saveSlots(currentSlotsState);
+        } catch (e) {
+            console.log("Kayıt hatası:", e);
+        }
+        loadData();
+    }
+
+    function updateUI() {
+        const activeUsers = currentSlotsState.map(s => s.user);
+
+        document.querySelectorAll('.char-btn').forEach(btn => {
+            const charName = btn.id.replace('btn-', '');
+            btn.disabled = activeUsers.includes(charName);
+            if (!selectedCharacter) btn.classList.remove('selected');
+        });
+
+        currentSlotsState.forEach(async (slot, index) => {
+            const slotEl = document.getElementById(`slot${slot.id}`);
+            const badgeEl = document.getElementById(`badge${slot.id}`);
+            const infoEl = document.getElementById(`info${slot.id}`);
+
+            if (slot.user) {
+                const remainingMs = slot.endTime - Date.now();
+
+                if (remainingMs <= 0) {
+                    currentSlotsState[index] = { id: slot.id, user: null, endTime: null };
+                    await saveSlots(currentSlotsState);
+                    slotEl.classList.remove('active');
+                    badgeEl.textContent = "VACANT";
+                    badgeEl.className = "status-badge badge-vacant";
+                    infoEl.innerHTML = "Available for use.";
+                } else {
+                    slotEl.classList.add('active');
+                    badgeEl.textContent = "ACTIVE";
+                    badgeEl.className = "status-badge badge-active";
+                    const minutesLeft = Math.ceil(remainingMs / 60000);
+                    const endClock = new Date(slot.endTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                    const userDisplay = slot.user === 'Kitchen' ? 'Kitchen 🍳' : slot.user;
+                    infoEl.innerHTML = `👤 <b>${userDisplay}</b> is using the AC.<br>⏰ Until ${endClock} (${minutesLeft} mins left)`;
+                }
+            } else {
+                slotEl.classList.remove('active');
+                badgeEl.textContent = "VACANT";
+                badgeEl.className = "status-badge badge-vacant";
+                infoEl.innerHTML = "Available for use.";
+            }
+        });
+
+        refreshActionBtn();
+    }
+
+    loadData();
+    setInterval(loadData, 4000);
+</script>
+
+</body>
+</html>
