@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AC Share</title>
+    <style>
+        * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        body { background: #f0f4f8; color: #1a202c; display: flex; justify-content: center; padding: 15px; margin: 0; }
+        .phone-container { width: 100%; max-width: 400px; background: white; padding: 20px; border-radius: 20px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        h1 { text-align: center; font-size: 24px; margin-top: 0; color: #2b6cb0; margin-bottom: 20px; }
+        
+        .slot { border: 2px solid #e2e8f0; border-radius: 12px; padding: 15px; margin-bottom: 15px; background: #f7fafc; transition: all 0.3s; }
+        .slot.active { border-color: #3182ce; background: #ebf8ff; }
+        .slot-header { display: flex; justify-content: space-between; font-weight: bold; margin-bottom: 5px; }
+        .status-badge { padding: 2px 8px; border-radius: 20px; font-size: 12px; font-weight: bold; }
+        .badge-vacant { background: #cbd5e0; color: #4a5568; }
+        .badge-active { background: #48bb78; color: white; animation: pulse 2s infinite; }
+        
+        .control-panel { background: #edf2f7; padding: 15px; border-radius: 12px; }
+        .panel-title { font-weight: bold; text-align: center; margin-bottom: 10px; font-size: 14px; color: #4a5568; }
+        
+        .char-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 20px; }
+        .char-btn { padding: 12px; border: 2px solid #cbd5e0; background: white; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 15px; text-align: center; }
+        .char-btn.selected { background: #3182ce; color: white; border-color: #2b6cb0; }
+        .char-btn:disabled { background: #e2e8f0; color: #a0aec0; cursor: not-allowed; border-color: #e2e8f0; }
+        
+        .duration-section { border-top: 1px solid #cbd5e0; padding-top: 15px; margin-bottom: 15px; }
+        .toggle-container { display: flex; background: white; border-radius: 8px; padding: 3px; border: 1px solid #cbd5e0; margin-bottom: 12px; }
+        .toggle-btn { flex: 1; padding: 8px; border: none; background: none; font-weight: bold; border-radius: 6px; cursor: pointer; font-size: 14px; }
+        .toggle-btn.active { background: #2b6cb0; color: white; }
+        
+        .custom-input-container { display: none; align-items: center; justify-content: center; gap: 10px; margin-bottom: 12px; }
+        .custom-input-container.show { display: flex; }
+        .minutes-input { width: 80px; padding: 8px; text-align: center; font-size: 16px; font-weight: bold; border: 2px solid #cbd5e0; border-radius: 6px; }
+        
+        .action-btn { width: 100%; padding: 15px; background: #48bb78; color: white; border: none; border-radius: 8px; font-size: 18px; font-weight: bold; cursor: pointer; transition: background 0.2s; }
+        .action-btn:disabled { background: #cbd5e0; cursor: not-allowed; }
+        
+        @keyframes pulse { 0% { opacity: 0.7; } 50% { opacity: 1; } 100% { opacity: 0.7; } }
+    </style>
+</head>
+<body>
+
+<div class="phone-container">
+    <h1>❄️ AC SHARE</h1>
+
+    <!-- SLOTS -->
+    <div id="slot1" class="slot">
+        <div class="slot-header"><span>SLOT 1</span><span id="badge1" class="status-badge badge-vacant">VACANT</span></div>
+        <div id="info1">Available for use.</div>
+    </div>
+
+    <div id="slot2" class="slot">
+        <div class="slot-header"><span>SLOT 2</span><span id="badge2" class="status-badge badge-vacant">VACANT</span></div>
+        <div id="info2">Available for use.</div>
+    </div>
+
+    <!-- CONTROLS -->
+    <div class="control-panel">
+        <div class="panel-title">1. WHO ARE YOU?</div>
+        <div class="char-grid">
+            <button class="char-btn" onclick="selectChar('Ilke')">Ilke</button>
+            <button class="char-btn" onclick="selectChar('Gizem')">Gizem</button>
+            <button class="char-btn" onclick="selectChar('Asmin')">Asmin</button>
+            <button class="char-btn" onclick="selectChar('Kitchen')">Kitchen 🍳</button>
+        </div>
+        
+        <div class="duration-section">
+            <div class="panel-title">2. DURATION</div>
+            <div class="toggle-container">
+                <button id="toggle1h" class="toggle-btn active" onclick="setDurationMode('1h')">Standard (1 Hour)</button>
+                <button id="toggleCustom" class="toggle-btn" onclick="setDurationMode('custom')">Custom</button>
+            </div>
+            
+            <div id="customContainer" class="custom-input-container">
+                <input type="number" id="customMinutes" class="minutes-input" value="30" min="1" max="480">
+                <span style="font-weight: bold; color: #4a5568;">minutes</span>
+            </div>
+        </div>
+        
+        <button id="actionBtn" class="action-btn" onclick="startSession()" disabled>START SESSION</button>
+    </div>
+</div>
+
+<!-- FIREBASE CLOUD REAL-TIME DATABASE PLUGINS -->
+<script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.6.10/firebase-database-compat.js"></script>
+
+<script>
+    // Firebase Yapılandırman Entegre Edildi
+    const firebaseConfig = {
+        apiKey: "AIzaSyD7KGo77VQbhe-HkWGy7uBCRCqqQXeDnaU",
+        authDomain: "ac-share-a320b.firebaseapp.com",
+        databaseURL: "https://ac-share-a320b-default-rtdb.firebaseio.com",
+        projectId: "ac-share-a320b",
+        storageBucket: "ac-share-a320b.firebasestorage.app",
+        messagingSenderId: "319706315136",
+        appId: "1:319706315136:web:4ea111a6e1f2c49a24e965"
+    };
+    
+    // Veritabanını Başlat
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    let selectedCharacter = null;
+    let durationMode = '1h';
+    let currentSlotsState = [
+        { id: 1, user: null, endTime: null },
+        { id: 2, user: null, endTime: null }
+    ];
+
+    // Veritabanındaki değişiklikleri canlı dinle
+    db.ref('ac_slots').on('value', (snapshot) => {
+        const data = snapshot.val();
+        if (data) {
+            currentSlotsState = data;
+            updateUI(currentSlotsState);
+        } else {
+            db.ref('ac_slots').set(currentSlotsState);
+        }
+    });
+
+    function selectChar(char) {
+        selectedCharacter = char;
+        document.querySelectorAll('.char-btn').forEach(btn => {
+            if(btn.textContent.includes(char)) btn.classList.add('selected');
+            else btn.classList.remove('selected');
+        });
+        checkButtonStatus(currentSlotsState);
+    }
+
+    function setDurationMode(mode) {
+        durationMode = mode;
+        const toggle1h = document.getElementById('toggle1h');
+        const toggleCustom = document.getElementById('toggleCustom');
+        const customContainer = document.getElementById('customContainer');
+        
+        if (mode === '1h') {
+            toggle1h.classList.add('active');
+            toggleCustom.classList.remove('active');
+            customContainer.classList.remove('show');
+        } else {
+            toggle1h.classList.remove('active');
+            toggleCustom.classList.add('active');
+            customContainer.classList.add('show');
+        }
+    }
+
+    function checkButtonStatus(slots) {
+        const actionBtn = document.getElementById('actionBtn');
+        const freeSlot = slots.find(s => s.user === null);
+        actionBtn.disabled = !(selectedCharacter && freeSlot);
+    }
+
+    function startSession() {
+        const freeSlot = currentSlotsState.find(s => s.user === null);
+        if (!freeSlot || !selectedCharacter) return;
+
+        let minutes = 60;
+        if (durationMode === 'custom') {
+            const inputVal = parseInt(document.getElementById('customMinutes').value);
+            minutes = isNaN(inputVal) || inputVal <= 0 ? 30 : inputVal;
+        }
+
+        const slotIndex = currentSlotsState.findIndex(s => s.id === freeSlot.id);
+        currentSlotsState[slotIndex].user = selectedCharacter;
+        currentSlotsState[slotIndex].endTime = Date.now() + (minutes * 60 * 1000);
+
+        selectedCharacter = null; 
+        
+        // Veriyi buluta gönder
+        db.ref('ac_slots').set(currentSlotsState);
+    }
+
+    function updateUI(slots) {
+        const activeUsers = slots.map(s => s.user);
+        
+        document.querySelectorAll('.char-btn').forEach(btn => {
+            const isUserActive = activeUsers.some(user => user && btn.textContent.includes(user));
+            if (!selectedCharacter) btn.classList.remove('selected');
+            btn.disabled = isUserActive; 
+        });
+
+        slots.forEach(slot => {
+            const slotEl = document.getElementById(`slot${slot.id}`);
+            const badgeEl = document.getElementById(`badge${slot.id}`);
+            const infoEl = document.getElementById(`info${slot.id}`);
+
+            if (slot.user) {
+                const remainingMs = slot.endTime - Date.now();
+                
+                if (remainingMs <= 0) {
+                    // Süre bitince o slotu veritabanında temizle
+                    db.ref(`ac_slots/${slot.id - 1}`).set({ id: slot.id, user: null, endTime: null });
+                } else {
+                    slotEl.classList.add('active');
+                    badgeEl.textContent = "ACTIVE";
+                    badgeEl.className = "status-badge badge-active";
+                    
+                    const minutesLeft = Math.ceil(remainingMs / 60000);
+                    const endClock = new Date(slot.endTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+                    
+                    let userDisplay = slot.user === 'Kitchen' ? 'Kitchen 🍳' : slot.user;
+                    infoEl.innerHTML = `👤 <b>${userDisplay}</b> is using the AC.<br>⏰ Until ${endClock} (${minutesLeft} mins left)`;
+                }
+            } else {
+                slotEl.classList.remove('active');
+                badgeEl.textContent = "VACANT";
+                badgeEl.className = "status-badge badge-vacant";
+                infoEl.innerHTML = "Available for use.";
+            }
+        });
+
+        checkButtonStatus(slots);
+    }
+
+    setInterval(() => updateUI(currentSlotsState), 5000);
+</script>
+
+</body>
+</html>
