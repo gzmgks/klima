@@ -134,7 +134,7 @@
 
     function refreshActionBtn() {
         const actionBtn = document.getElementById('actionBtn');
-        const freeSlot = currentSlotsState.find(s => s.user === null);
+        const freeSlot = currentSlotsState.find(s => s.user == null);
         const canStart = !!freeSlot && !!selectedCharacter;
         actionBtn.disabled = !canStart;
         actionBtn.style.background = canStart ? "#48bb78" : "#cbd5e0";
@@ -148,7 +148,7 @@
     }
 
     async function startSession() {
-        const freeSlot = currentSlotsState.find(s => s.user === null);
+        const freeSlot = currentSlotsState.find(s => s.user == null);
         if (!freeSlot || !selectedCharacter) return;
 
         let minutes = 60;
